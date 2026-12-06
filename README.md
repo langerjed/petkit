@@ -27,7 +27,8 @@
 | | |
 |---|---|
 | 🐾 **Lives on your desktop** | Stands on the bottom edge of the screen, breathes, blinks, wanders, hops when you click it. You can drag it anywhere. |
-| 💬 **Chats in character** | Double-click for a chat window. You write its personality in one sentence. |
+| 🪄 **Designed by chatting** | Claude interviews you about what the pet is for, its skills, personality and look, then builds it |
+| 💬 **Chats in character** | Double-click for a chat window. It talks the way you described |
 | 📁 **Knows your projects** | Point it at your code folders. It reads each project's `PROJECT_CONTEXT.md` or `README.md` to answer "what's going on in X?". |
 | 🌐 **Searches the web** | News, scores, docs, prices: anything current, with sources. |
 | 🧠 **Remembers** | All PetKit pets on your Mac share one memory, so you never repeat yourself. |
@@ -48,13 +49,13 @@
 | **Apple Command Line Tools** | Provides `swiftc`, which builds your pet | One command and about a 1 GB download: `xcode-select --install` |
 | **Claude Code**, signed in | It's your pet's brain | Install from [claude.com/claude-code](https://claude.com/claude-code), then run `claude` once to sign in |
 | A **Claude plan** (Pro or Max) **or an Anthropic Console account** | Every chat message uses your Claude usage | You probably have one already if you use Claude Code |
-| A little comfort with **Terminal** | Building and editing `pet.json` | Copy-paste level |
+| A little comfort with **Terminal** | You run `./new-pet.command` and chat with it | Copy-paste level |
 
 Things that might trip you up:
 - **"swiftc not found":** Command Line Tools aren't installed yet. Run `xcode-select --install` and wait for it to finish.
 - **"I can't find Claude Code":** install it, or open the Claude desktop app once (pets also find the copy that comes with the app).
 - **"Failed to authenticate" a few weeks later:** normal Claude logins expire. Run `./connect-claude.command` once to give your pets a key that lasts about a year (details below).
-- **Cost:** answers use Claude Opus by default. Set `"model": "sonnet"` or `"model": "haiku"` in `pet.json` for cheaper, faster replies.
+- **Cost:** the setup interview uses Sonnet and costs a few cents' worth of usage. Pet answers use Claude Opus by default. Set `"model": "sonnet"` or `"model": "haiku"` in `pet.json` for cheaper, faster replies.
 
 ---
 
@@ -66,15 +67,30 @@ cd petkit
 ./new-pet.command
 ```
 
-`new-pet.command` asks for:
-- the pet's name
-- your name
-- a one-line personality
-- a projects folder (optional)
-- a colour
-- an ear style
+**Claude interviews you and designs your pet.** It asks what the pet is for, what to call it, how it talks, how it should look, which folders it may read, and whether it can search the web or remember chats. One question at a time, with examples to pick from:
 
-Then it builds your pet into `~/Applications/<Name>.app` and starts it. 🎉
+```text
+✨ Yay, let's make one! 🐾 First up: what do you want your pet to be good at?
+   - Keeping me company while I code
+   - Explaining my projects and READMEs
+   - Fetching news and web info
+you › a study buddy for chemistry, and science news
+
+✨ Ooh, a science-loving sidekick! What should your pet be called?
+you › Quark
+   …
+✨ Here's Quark so far:
+   Focus: chemistry study buddy and science news
+   Personality: nerdy and encouraging, with lots of science puns
+   Look: purple blob with antenna ears, small
+   Web search: yes · Remembers chats: yes · Wanders around: yes
+   Would you like to change anything, or shall I make Quark?
+you › looks great
+```
+
+Then it writes `pets/Quark/pet.json`, builds `~/Applications/Quark.app` and starts it. 🎉 Type `done` at any point to let Claude fill in the rest.
+
+The interview talks only. Claude has no tools during setup, and the script writes the file itself. If Claude isn't set up yet, or you run `./new-pet.command --quick`, you get a handful of plain questions instead.
 
 Or start with one of the example pets:
 
@@ -113,6 +129,7 @@ Everything about a pet lives in `pets/<Name>/pet.json`:
   "color": "#F49AC1",
   "ears": "bunny",
   "size": 110,
+  "skills": ["planning my week", "explaining my code gently"],
   "idleLines": ["Hello, friend.", "Small steps count.", "Water break?"],
   "wander": true
 }
@@ -130,7 +147,10 @@ Everything about a pet lives in `pets/<Name>/pet.json`:
 | `ears` | `cat` | `cat`, `bunny`, `bear`, `antenna` or `none` |
 | `sprite` | none | A PNG next to `pet.json`, which replaces the drawn pet (transparent background, scaled to `size`) |
 | `size` | `110` | Height in points |
+| `skills` | none | What the pet is mainly for, e.g. `["explain my code", "space news"]`. It leans into these |
 | `idleLines` | a few defaults | What it says when you click it |
+| `webSearch` | `true` | Lets it search the web and open pages |
+| `shareMemory` | `true` | Remembers chats, shared with your other pets. `false` = every chat stands alone |
 | `wander` | `true` | Walks around on its own now and then |
 | `model` | `claude-opus-5-5` | Any Claude Code model name, e.g. `sonnet` or `haiku` |
 | `keychainService` | `PetKit - Claude token` | Which Keychain item holds the pet's Claude token |

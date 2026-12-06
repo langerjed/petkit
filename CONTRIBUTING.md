@@ -5,6 +5,7 @@ Thanks for helping! PetKit is deliberately small: two Swift files, three shell s
 ## Layout
 - `engine/PetKit.swift`: config (`pet.json`), the Claude brain, the safety guard, shared memory, the chat window.
 - `engine/PetApp.swift`: the pet window, drawing, animation, speech bubble, menu, `--snapshot` render modes.
+- `setup/interview.py`: the Claude-guided setup behind `new-pet.command` (Claude gets no tools; the script writes `pet.json`).
 - `build-pet.command`: joins the two engine files into one `main.swift` and compiles with `swiftc`. No Xcode project.
 
 ## Before opening a PR

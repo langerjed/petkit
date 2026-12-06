@@ -9,6 +9,8 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
+      - name: Setup interview script compiles
+        run: python3 -m py_compile setup/interview.py
       - name: Build every example pet
         run: PETKIT_NO_INSTALL=1 ./build-pet.command
       - name: Render each pet (smoke test, no window)

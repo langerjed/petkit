@@ -1,25 +1,45 @@
 #!/bin/zsh
-# Makes a new pet folder in pets/ from a few questions, then builds it.
+# Makes a new pet. Claude interviews you (what it's for, its personality, its look…), writes
+# pets/<Name>/pet.json, then this builds and starts the pet. Without Claude, it asks a few quick questions instead.
+#   ./new-pet.command           Claude-guided setup
+#   ./new-pet.command --quick   just the quick questions
 set -e
 KIT="${0:A:h}"
 cd "$KIT"
-read "NAME?Pet's name: "
-NAME="${NAME//\"/}"
-[[ -n "${NAME//[^A-Za-z0-9]/}" ]] || { echo "The name needs letters or numbers."; exit 1; }
-[[ -e "pets/$NAME" ]] && { echo "pets/$NAME already exists."; exit 1; }
-read "OWNER?Your name (what $NAME calls you): "
-read "PERSON?Describe $NAME's personality in a sentence or two: "
-read "FOLDER?A folder of your projects $NAME may read (e.g. ~/Code; Return to skip): "
-read "COLOR?Colour as #RRGGBB (Return for orange): "
-read "EARS?Ears: cat, bunny, bear, antenna or none (Return for cat): "
-mkdir -p "pets/$NAME"
-NAME="$NAME" OWNER="$OWNER" PERSON="$PERSON" FOLDER="$FOLDER" COLOR="${COLOR:-#F2A541}" EARS="${EARS:-cat}" /usr/bin/python3 - "pets/$NAME/pet.json" <<'PY'
+command -v swiftc >/dev/null || { echo "swiftc not found. Install Apple's command line tools first:  xcode-select --install"; exit 1; }
+
+RESULT="$(mktemp)"
+DIR=""
+if [[ "$1" != "--quick" ]]; then
+  if PETKIT_RESULT="$RESULT" /usr/bin/python3 setup/interview.py; then
+    DIR="$(cat "$RESULT")"
+  elif [[ $? -ne 2 ]]; then
+    rm -f "$RESULT"; exit 1
+  fi
+fi
+rm -f "$RESULT"
+
+if [[ -z "$DIR" ]]; then
+  echo "Quick setup: a few questions, then your pet is built."
+  read "NAME?Pet's name: "
+  NAME="${NAME//\"/}"
+  [[ -n "${NAME//[^A-Za-z0-9]/}" ]] || { echo "The name needs letters or numbers."; exit 1; }
+  [[ -e "pets/$NAME" ]] && { echo "pets/$NAME already exists."; exit 1; }
+  read "OWNER?Your name (what $NAME calls you): "
+  read "PERSON?Describe $NAME's personality in a sentence or two: "
+  read "SKILLS?What's $NAME for? (e.g. explain my code, tech news; comma-separated, Return to skip): "
+  read "FOLDER?A folder of your projects $NAME may read (e.g. ~/Code; Return to skip): "
+  read "COLOR?Colour as #RRGGBB (Return for orange): "
+  read "EARS?Ears: cat, bunny, bear, antenna or none (Return for cat): "
+  mkdir -p "pets/$NAME"
+  NAME="$NAME" OWNER="$OWNER" PERSON="$PERSON" SKILLS="$SKILLS" FOLDER="$FOLDER" COLOR="${COLOR:-#F2A541}" EARS="${EARS:-cat}" /usr/bin/python3 - "pets/$NAME/pet.json" <<'PY'
 import json, os, sys
 cfg = {
   "name": os.environ["NAME"],
   "owner": os.environ["OWNER"],
   "personality": os.environ["PERSON"] or "Friendly, curious and a little cheeky.",
   "greeting": f"Hi! I'm {os.environ['NAME']}. Ask me about your projects, the news, or anything.",
+  "skills": [s.strip() for s in os.environ["SKILLS"].split(",") if s.strip()],
   "projectsFolders": [os.environ["FOLDER"]] if os.environ["FOLDER"] else [],
   "color": os.environ["COLOR"],
   "ears": os.environ["EARS"],
@@ -29,6 +49,11 @@ cfg = {
 }
 json.dump(cfg, open(sys.argv[1], "w"), indent=2, ensure_ascii=False)
 PY
-echo "Made pets/$NAME/pet.json. Edit it any time (add a \"sprite\" PNG to give $NAME a picture), then rebuild."
-./build-pet.command "pets/$NAME"
+  DIR="pets/$NAME"
+fi
+
+NAME="$(plutil -extract name raw -o - "$DIR/pet.json")"
+echo "Building $NAME… (edit $DIR/pet.json any time, then run ./build-pet.command \"$DIR\")"
+./build-pet.command "$DIR"
 open ~/Applications/"$NAME.app"
+echo "🎉 $NAME is on your desktop. Double-click it to chat."
