@@ -6,7 +6,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Setup interview script compiles
@@ -15,13 +15,13 @@ jobs:
         run: PETKIT_NO_INSTALL=1 ./build-pet.command
       - name: Render each pet (smoke test, no window)
         run: |
-          for n in Pip Mochi Bramble Nova; do
+          for n in Sol Ember Mochi Bramble Pebble; do
             pets/$n/build/$n.app/Contents/MacOS/$n --snapshot "$RUNNER_TEMP/$n"
             test -s "$RUNNER_TEMP/$n/idle.png"
           done
       - name: Safety guard blocks secrets and writes
         run: |
-          G=pets/Pip/build/Pip.app/Contents/MacOS/Pip
+          G=pets/Ember/build/Ember.app/Contents/MacOS/Ember
           echo '{"tool_name":"Read","tool_input":{"file_path":"/Users/x/.ssh/id_ed25519"}}' | $G --guard && exit 1 || true
           echo '{"tool_name":"Read","tool_input":{"file_path":"/Users/x/app/.env"}}' | $G --guard && exit 1 || true
           echo '{"tool_name":"Write","tool_input":{"file_path":"/tmp/x"}}' | $G --guard && exit 1 || true

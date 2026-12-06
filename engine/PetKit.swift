@@ -15,13 +15,17 @@ struct PetConfig: Codable {
     var greeting: String?            // first line in the chat window
     var projectsFolders: [String]?   // folders whose sub-folders are your projects (e.g. "~/Code")
     var projects: [String]?          // single project folders to add
-    var sprite: String?              // a PNG next to pet.json; without one the pet is drawn as a coloured blob
+    var animal: String?              // drawn animal: fox, cat, bunny, bear, panda, penguin, frog, mouse, lion (default fox)
+    var belly: String?               // belly/muzzle colour for drawn animals, "#RRGGBB"
+    var sprite: String?              // a single PNG next to pet.json, used instead of a drawn animal
+    var frames: [String: [String]]?  // animated art: "idle" (2nd frame = blink), "walk", "trick" → lists of PNGs next to pet.json
+    var frameRate: Double?           // frames per second for "walk" and "trick" (default 10)
     var size: Double?                // height in points (default 120)
     var color: String?               // blob colour, "#RRGGBB" (default warm orange)
     var idleLines: [String]?         // things it says when you click it
     var wander: Bool?                // walks along the bottom of the screen now and then (default true)
     var model: String?               // Claude model (default claude-opus-5-5, falls back to sonnet)
-    var ears: String?                // blob ears: "cat" (default), "bunny", "bear", "antenna" or "none"
+    var ears: String?                // only for "animal": "blob": "cat", "bunny", "bear", "antenna" or "none"
     var skills: [String]?            // what the pet is especially for, e.g. "explain my code", "space news", "study buddy"
     var webSearch: Bool?             // may search the web (default true)
     var shareMemory: Bool?           // remembers conversations, shared with your other pets (default true)

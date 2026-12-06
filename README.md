@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/pets.gif" alt="Pip, Mochi, Bramble and Nova breathing, blinking and hopping" width="80%">
+  <img src="docs/images/pets.gif" alt="Sol the lion roaring, while Ember the fox, Mochi the bunny, Bramble the bear and Pebble the penguin breathe, blink and hop" width="80%">
 </p>
 
 ---
@@ -26,7 +26,7 @@
 
 | | |
 |---|---|
-| 🐾 **Lives on your desktop** | Stands on the bottom edge of the screen, breathes, blinks, wanders, hops when you click it. You can drag it anywhere. |
+| 🦊 **A real little animal** | Pick a fox, cat, bunny, bear, panda, penguin, frog, mouse or lion, or bring your own animated art. It breathes, blinks, wanders and does a trick when you click it |
 | 🪄 **Designed by chatting** | Claude interviews you about what the pet is for, its skills, personality and look, then builds it |
 | 💬 **Chats in character** | Double-click for a chat window. It talks the way you described |
 | 📁 **Knows your projects** | Point it at your code folders. It reads each project's `PROJECT_CONTEXT.md` or `README.md` to answer "what's going on in X?". |
@@ -35,7 +35,7 @@
 | 🔒 **Hands off** | Pets **only read**. They can't edit files, run commands or open your secrets. |
 | 🪶 **Light** | About 2–3% CPU while idle, and it stops completely while your screen is locked. |
 
-<p align="center"><img src="docs/images/chat.png" alt="The chat window: Nova answering a question about this week's space news" width="52%"></p>
+<p align="center"><img src="docs/images/chat.png" alt="The chat window: Pebble the penguin answering a question about this week's space news" width="52%"></p>
 
 ---
 
@@ -82,7 +82,7 @@ you › Quark
 ✨ Here's Quark so far:
    Focus: chemistry study buddy and science news
    Personality: nerdy and encouraging, with lots of science puns
-   Look: purple blob with antenna ears, small
+   Look: a small purple frog
    Web search: yes · Remembers chats: yes · Wanders around: yes
    Would you like to change anything, or shall I make Quark?
 you › looks great
@@ -92,11 +92,11 @@ Then it writes `pets/Quark/pet.json`, builds `~/Applications/Quark.app` and star
 
 The interview talks only. Claude has no tools during setup, and the script writes the file itself. If Claude isn't set up yet, or you run `./new-pet.command --quick`, you get a handful of plain questions instead.
 
-Or start with one of the example pets:
+Or start with one of the example pets: **Sol** the lion (hand-drawn animated art), **Ember** the fox, **Mochi** the bunny, **Bramble** the bear or **Pebble** the penguin:
 
 ```bash
-./build-pet.command pets/Pip
-open ~/Applications/Pip.app
+./build-pet.command pets/Sol
+open ~/Applications/Sol.app
 ```
 
 ### Using your pet
@@ -126,8 +126,8 @@ Everything about a pet lives in `pets/<Name>/pet.json`:
   "greeting": "Hello, friend. Ask me about your projects, the news, or anything.",
   "projectsFolders": ["~/Code"],
   "projects": ["~/Documents/thesis"],
-  "color": "#F49AC1",
-  "ears": "bunny",
+  "animal": "bunny",
+  "belly": "#FFFFFF",
   "size": 110,
   "skills": ["planning my week", "explaining my code gently"],
   "idleLines": ["Hello, friend.", "Small steps count.", "Water break?"],
@@ -143,9 +143,11 @@ Everything about a pet lives in `pets/<Name>/pet.json`:
 | `greeting` | "Hi! I'm …" | First message in the chat window |
 | `projectsFolders` | none | Folders whose sub-folders are your projects (skips names starting with `_` or `.`) |
 | `projects` | none | Extra single project folders |
-| `color` | `#F2A541` | Body colour for the drawn pet |
-| `ears` | `cat` | `cat`, `bunny`, `bear`, `antenna` or `none` |
-| `sprite` | none | A PNG next to `pet.json`, which replaces the drawn pet (transparent background, scaled to `size`) |
+| `animal` | `fox` | `fox`, `cat`, `bunny`, `bear`, `panda`, `penguin`, `frog`, `mouse` or `lion` |
+| `color`, `belly` | the animal's own | Recolour the animal's body and belly/muzzle (`#RRGGBB`) |
+| `frames` | none | Your own animated art: `{"idle": [...], "walk": [...], "trick": [...]}`, lists of PNGs next to `pet.json` (see below) |
+| `frameRate` | `10` | Frames per second for `walk` and `trick` |
+| `sprite` | none | A single PNG of your own, if you don't have frames |
 | `size` | `110` | Height in points |
 | `skills` | none | What the pet is mainly for, e.g. `["explain my code", "space news"]`. It leans into these |
 | `idleLines` | a few defaults | What it says when you click it |
@@ -155,7 +157,9 @@ Everything about a pet lives in `pets/<Name>/pet.json`:
 | `model` | `claude-opus-5-5` | Any Claude Code model name, e.g. `sonnet` or `haiku` |
 | `keychainService` | `PetKit - Claude token` | Which Keychain item holds the pet's Claude token |
 
-<p align="center"><img src="docs/images/ears.png" alt="The four ear styles: cat, bunny, bear and antenna" width="90%"></p>
+<p align="center"><img src="docs/images/animals.png" alt="The nine drawn animals, fox, cat, bunny, bear, panda, penguin, frog, mouse and lion, plus Sol made from his own art" width="95%"></p>
+
+Every drawn animal breathes, blinks, sways its tail and moves its feet when it walks.
 
 After editing, rebuild and restart:
 ```bash
@@ -163,14 +167,27 @@ After editing, rebuild and restart:
 ```
 Running `./build-pet.command` with no arguments rebuilds every pet in `pets/`.
 
-**Your own art:** drop a PNG (for example `mochi.png`) next to `pet.json` and set `"sprite": "mochi.png"`. It gets the same breathing, hopping and squash animation. Preview it without opening a window:
+**Your own art:** put PNGs (transparent background) next to `pet.json` and list them under `frames`. This is how Sol works:
+```json
+"frames": {
+  "idle":  ["sol-action-00.png", "sol-action-01.png"],
+  "walk":  ["sol-prance-0.png", "sol-prance-1.png", "sol-prance-2.png", "sol-prance-3.png", "sol-prance-4.png", "sol-prance-5.png"],
+  "trick": ["sol-roar-00.png", "sol-roar-01.png", "sol-roar-02.png", "sol-roar-03.png", "sol-roar-04.png", "sol-roar-05.png", "sol-roar-06.png", "sol-roar-07.png"]
+},
+"frameRate": 10
+```
+- **`idle`:** the resting frame. A second frame is used for blinking.
+- **`walk`:** loops while the pet walks.
+- **`trick`:** plays when you click the pet, or choose **Do a Trick** from its menu.
+
+Only have one picture? Use `"sprite": "me.png"`, and it still breathes, hops and squashes. Preview any pet without opening a window:
 ```bash
-~/Applications/Mochi.app/Contents/MacOS/Mochi --snapshot /tmp/mochi && open /tmp/mochi
+~/Applications/Sol.app/Contents/MacOS/Sol --snapshot /tmp/sol && open /tmp/sol
 ```
 
-**Several pets at once:** make as many as you like. They run side by side and share one memory, so what you tell Mochi, Bramble knows too.
+**Several pets at once:** make as many as you like. They run side by side and share one memory, so what you tell Sol, Ember knows too.
 
-**Going further:** the look and movement are in [`engine/PetApp.swift`](engine/PetApp.swift); the brain and chat window are in [`engine/PetKit.swift`](engine/PetKit.swift). Both are plain Swift with no dependencies.
+**Going further:** the drawn animals are in [`engine/Critters.swift`](engine/Critters.swift), the window and movement in [`engine/PetApp.swift`](engine/PetApp.swift); the brain and chat window are in [`engine/PetKit.swift`](engine/PetKit.swift). Both are plain Swift with no dependencies.
 
 ---
 
@@ -193,19 +210,20 @@ The token is stored only in your macOS Keychain, as "PetKit - Claude token", and
 
 ```
  your pet (a tiny native app)
- ├─ PetApp.swift  ── window at the bottom of the screen, drawing, animation, menu
+ ├─ PetApp.swift  ── window at the bottom of the screen, animation, speech bubble, menu
+ ├─ Critters.swift ─ the nine drawn animals (or your own frames)
  └─ PetKit.swift  ── chat window ──► claude -p  (Claude Code, headless)
                                       ├─ tools: Read · Grep · Glob · WebSearch · WebFetch
                                       ├─ your pet.json personality + project list + shared memory
                                       └─ guard hook ── blocks secrets and every other tool
 ```
 
-- **The build** joins the two engine files and compiles them with `swiftc` into a small app bundle. Your `pet.json` (and sprite) go inside the app. No Xcode project, no packages.
+- **The build** joins the three engine files and compiles them with `swiftc` into a small app bundle. Your `pet.json` and pictures go inside the app. No Xcode project, no packages.
 - **Each message** runs Claude Code once in the background, resuming the same conversation. New Conversation starts fresh.
 - **CPU:** the pet redraws at 60 fps only while something is moving and drops to 12 fps when calm. It stops entirely while your screen is asleep or locked.
 - **Try the brain from Terminal:**
   ```bash
-  ~/Applications/Pip.app/Contents/MacOS/Pip --ask "What's new in tech today?"
+  ~/Applications/Ember.app/Contents/MacOS/Ember --ask "What's new in tech today?"
   ```
 
 Privacy and the safety guard are described in [SECURITY.md](SECURITY.md). Short version: pets only read, your personal Claude Code settings and plugins aren't loaded, secret files are blocked, and memory stays on your Mac (`~/Library/Application Support/PetKit/memory.jsonl`).

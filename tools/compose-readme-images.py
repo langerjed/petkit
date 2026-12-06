@@ -1,7 +1,7 @@
 import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 R = sys.argv[1]; OUT = sys.argv[2]
-names = ["Pip", "Mochi", "Bramble", "Nova"]
+names = ["Sol", "Ember", "Mochi", "Bramble", "Pebble"]
 def font(size, weight="Regular"):
     f = ImageFont.truetype("/System/Library/Fonts/SFNS.ttf", size)
     try: f.set_variation_by_name(weight)
@@ -43,32 +43,46 @@ shadowed(hero, chat, (W - chat.width - 150, 120))
 strip = Image.new("RGBA", hero.size, (0, 0, 0, 0))
 ImageDraw.Draw(strip).rounded_rectangle([110, H - 120, W - 110, H - 40], 40, fill=(255, 255, 255, 70))
 hero.alpha_composite(strip)
-xs = [250, 570, 890, 1210]
+xs = [210, 460, 710, 960, 1210]
 for x, n in zip(xs, names):
-    pose = "hop" if n == "Mochi" else ("blink" if n == "Bramble" else "idle")
+    pose = {"Mochi": "hop", "Bramble": "blink", "Ember": "walk"}.get(n, "idle")
     im = Image.open(f"{R}/{n}/{pose}.png").convert("RGBA")
     hero.alpha_composite(im, (x - im.width // 2, H - 95 - im.height))
-bubble(hero, "Boop!", xs[0], H - 95 - 255, font(40, "Semibold"))
-bubble(hero, "Got any news?", xs[3], H - 95 - 300, font(40, "Semibold"))
+bubble(hero, "Tiny roar. Big standards.", xs[0] + 90, H - 95 - 300, font(36, "Semibold"))
+bubble(hero, "Got any news?", xs[4], H - 95 - 285, font(36, "Semibold"))
 hero.convert("RGB").resize((W // 2, H // 2), Image.LANCZOS).save(f"{OUT}/hero.png", optimize=True)
 
 # ---- animated gif of all four ----
 frames = []
 for f in range(48):
-    fr = Image.new("RGBA", (4 * 300, 300), (246, 247, 251, 255))
+    fr = Image.new("RGBA", (5 * 260, 260), (246, 247, 251, 255))
     for i, n in enumerate(names):
-        im = Image.open(f"{R}/{n}/frame-{(f + i * 9) % 48:02d}.png").convert("RGBA").resize((300, 254), Image.LANCZOS)
-        fr.alpha_composite(im, (i * 300, 300 - 254))
+        im = Image.open(f"{R}/{n}/frame-{(f + i * 9) % 48:02d}.png").convert("RGBA")
+        im = im.resize((260, int(260 * im.height / im.width)), Image.LANCZOS)
+        fr.alpha_composite(im, (i * 260, 260 - im.height))
     frames.append(fr.convert("P", palette=Image.ADAPTIVE, colors=128))
 frames[0].save(f"{OUT}/pets.gif", save_all=True, append_images=frames[1:], duration=50, loop=0, optimize=True, disposal=2)
 
-# ---- ear styles sheet with labels ----
-sheet = Image.new("RGBA", (4 * 330, 380), (246, 247, 251, 255)); sd = ImageDraw.Draw(sheet)
-for i, (n, label) in enumerate(zip(names, ['"cat"', '"bunny"', '"bear"', '"antenna"'])):
-    im = Image.open(f"{R}/{n}/idle.png").convert("RGBA").resize((330, 280), Image.LANCZOS)
-    sheet.alpha_composite(im, (i * 330, 10))
-    sd.text((i * 330 + 165, 330), f"{n} · ears: {label}", font=font(24, "Medium"), fill=(70, 74, 90, 255), anchor="mm")
-sheet.convert("RGB").save(f"{OUT}/ears.png", optimize=True)
+# ---- every drawn animal, labelled ----
+animals = ["fox", "cat", "bunny", "bear", "panda", "penguin", "frog", "mouse", "lion"]
+cell = 250
+sheet = Image.new("RGBA", (5 * cell, 2 * (cell + 40)), (246, 247, 251, 255)); sd = ImageDraw.Draw(sheet)
+for i, a in enumerate(animals + ["sprite"]):
+    x, y = (i % 5) * cell, (i // 5) * (cell + 40)
+    if a == "sprite":
+        im = Image.open(f"{R}/Sol/idle.png").convert("RGBA")
+        im = im.crop(im.getbbox())
+        pad = Image.new("RGBA", (int(im.height * 1.15), int(im.height * 1.12)), (0, 0, 0, 0))
+        pad.alpha_composite(im, ((pad.width - im.width) // 2, pad.height - im.height - 8))
+        im = pad
+        label = '"frames": your own art'
+    else:
+        im = Image.open(f"{R}/animals/{a}-idle.png").convert("RGBA")
+        label = f'"animal": "{a}"'
+    im = im.resize((cell, int(cell * im.height / im.width)), Image.LANCZOS)
+    sheet.alpha_composite(im, (x, y + cell - im.height + 10))
+    sd.text((x + cell // 2, y + cell + 22), label, font=font(21, "Medium"), fill=(70, 74, 90, 255), anchor="mm")
+sheet.convert("RGB").save(f"{OUT}/animals.png", optimize=True)
 
 # ---- chat on its own ----
 c = Image.new("RGBA", (chat.width + 120, chat.height + 120), (0, 0, 0, 0))

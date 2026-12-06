@@ -8,7 +8,7 @@ Claude gets no tools here: it only talks. This script writes pet.json itself.
 import glob, json, os, re, shutil, subprocess, sys, tempfile
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EARS = ["cat", "bunny", "bear", "antenna", "none"]
+ANIMALS = ["fox", "cat", "bunny", "bear", "panda", "penguin", "frog", "mouse", "lion"]
 
 SYSTEM = """You are PetKit's friendly setup guide. PetKit makes a small desktop pet for macOS: it lives at the bottom of \
 the screen (breathes, blinks, hops, wanders, can be dragged), and double-clicking it opens a chat where it answers \
@@ -19,13 +19,14 @@ and code) to explain or summarise projects; search the web for current info (new
 chats, shared with the user's other PetKit pets. It CANNOT edit files, run commands, send messages, set reminders or \
 notifications, or see the screen. If the user asks for something it can't do, say so kindly and suggest the closest thing it can.
 
-How it can look: a round drawn blob with a body colour (#RRGGBB), ears ("cat", "bunny", "bear", "antenna" or "none") and a \
-size in points (70-200, default 110); OR the user's own PNG picture (a transparent background works best).
+How it can look: a cute drawn cartoon animal, one of fox, cat, bunny, bear, panda, penguin, frog, mouse or lion, optionally \
+recoloured with a body colour and a belly colour (#RRGGBB), and a size in points (70-200, default 110); OR the user's own PNG \
+picture (a transparent background works best).
 
 Interview the user to design their pet. Rules:
 - Ask ONE short question at a time (one or two sentences), warm and a little playful. Offer 2-4 quick example answers.
 - Cover, in roughly this order: what they want the pet for (its skills/focus); its name; its personality and how it talks; \
-its look (colour, ears, size, or their own PNG; suggest something fitting); which project folders it may read, if any \
+its look (which animal, optional colours, size, or their own PNG; suggest something fitting); which project folders it may read, if any \
 (paths like ~/Code; "none" is fine); whether it may search the web; whether it should remember chats; whether it should \
 wander around; what to call the user.
 - Combine or skip questions when an answer already covers them. Aim to finish in about 6-9 questions.
@@ -33,7 +34,8 @@ wander around; what to call the user.
 - When they're happy, reply with one friendly sentence and then ONLY this, filled in:
 <pet>{"name": "...", "owner": "...", "personality": "2-4 vivid sentences describing the pet in the third person, including how it talks", \
 "greeting": "first chat line, in character", "skills": ["3-5 short focus areas"], "projectsFolders": ["~/..."], \
-"color": "#RRGGBB", "ears": "cat|bunny|bear|antenna|none", "size": 110, "sprite": "/absolute/or/~/path.png or empty", \
+"animal": "fox|cat|bunny|bear|panda|penguin|frog|mouse|lion", "color": "#RRGGBB or empty for the animal's own colours", \
+"belly": "#RRGGBB or empty", "size": 110, "sprite": "/absolute/or/~/path.png or empty", \
 "idleLines": ["4-6 short in-character lines said when clicked"], "webSearch": true, "shareMemory": true, "wander": true}</pet>
 Never output the <pet> block before the user has confirmed the summary. Plain text only, no markdown headings."""
 
@@ -83,12 +85,10 @@ class Guide:
 
 def clean(cfg):
     name = re.sub(r'["/\\:]', "", str(cfg.get("name", "")).strip())[:30] or "Pet"
-    color = str(cfg.get("color", "#F2A541")).strip()
-    if not re.fullmatch(r"#?[0-9A-Fa-f]{6}", color):
-        color = "#F2A541"
-    if not color.startswith("#"):
-        color = "#" + color
-    ears = str(cfg.get("ears", "cat")).lower()
+    def hexcolor(v):
+        v = str(v or "").strip()
+        return ("#" + v.lstrip("#")).upper() if re.fullmatch(r"#?[0-9A-Fa-f]{6}", v) else None
+    animal = str(cfg.get("animal", "fox")).lower()
     size = cfg.get("size", 110)
     try:
         size = max(70, min(200, int(size)))
@@ -107,13 +107,15 @@ def clean(cfg):
         "projects": [],
         "sprite": "",
         "size": size,
-        "color": color.upper(),
-        "ears": ears if ears in EARS else "cat",
+        "animal": animal if animal in ANIMALS else "fox",
         "idleLines": strings(cfg.get("idleLines"))[:8] or ["Hi!", "Double-click me to chat."],
         "webSearch": bool(cfg.get("webSearch", True)),
         "shareMemory": bool(cfg.get("shareMemory", True)),
         "wander": bool(cfg.get("wander", True)),
     }
+    for key in ("color", "belly"):
+        if hexcolor(cfg.get(key)):
+            out[key] = hexcolor(cfg.get(key))
     return out, str(cfg.get("sprite", "") or "").strip()
 
 

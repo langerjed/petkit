@@ -1,12 +1,13 @@
 # Contributing
 
-Thanks for helping! PetKit is deliberately small: two Swift files, three shell scripts, no dependencies.
+Thanks for helping! PetKit is deliberately small: three Swift files, a few shell scripts, no dependencies.
 
 ## Layout
 - `engine/PetKit.swift`: config (`pet.json`), the Claude brain, the safety guard, shared memory, the chat window.
+- `engine/Critters.swift`: the drawn animals (one renderer, a `Species` per animal). Adding an animal = a new case in `Species.named`.
 - `engine/PetApp.swift`: the pet window, drawing, animation, speech bubble, menu, `--snapshot` render modes.
 - `setup/interview.py`: the Claude-guided setup behind `new-pet.command` (Claude gets no tools; the script writes `pet.json`).
-- `build-pet.command`: joins the two engine files into one `main.swift` and compiles with `swiftc`. No Xcode project.
+- `build-pet.command`: joins the three engine files into one `main.swift` and compiles with `swiftc`. No Xcode project.
 
 ## Before opening a PR
 1. Build every example pet:
@@ -15,12 +16,13 @@ Thanks for helping! PetKit is deliberately small: two Swift files, three shell s
    ```
 2. Check the pet renders:
    ```bash
-   pets/Pip/build/Pip.app/Contents/MacOS/Pip --snapshot /tmp/pip
+   pets/Ember/build/Ember.app/Contents/MacOS/Ember --snapshot /tmp/ember
+   pets/Ember/build/Ember.app/Contents/MacOS/Ember --snapshot-animals /tmp/animals   # every drawn animal
    ```
    Then look at the PNGs.
 3. If you touched the brain, ask a real question:
    ```bash
-   pets/Pip/build/Pip.app/Contents/MacOS/Pip --ask "hi"
+   pets/Ember/build/Ember.app/Contents/MacOS/Ember --ask "hi"
    ```
 4. If the look changed, refresh the README images with `./tools/render-images.command` (needs Pillow).
 

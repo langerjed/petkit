@@ -1,5 +1,5 @@
 // PetKit pet: a transparent window at the bottom of the screen with the pet in it.
-// Shows pet.json's sprite (or a drawn blob), breathes, blinks, wanders, can be dragged,
+// Shows pet.json's art (animated frames, one picture, or a drawn animal), breathes, blinks, wanders, can be dragged,
 // says a line when clicked, opens the chat on double-click, and hops off the screen to quit.
 
 import AppKit
@@ -15,6 +15,13 @@ final class PetView: NSView {
     var blink: CGFloat = 0
     var facing: CGFloat = 1
     var thinking = false
+    var walking: CGFloat = 0       // 0…1, eases in and out
+    var walkPhase: CGFloat = 0
+    var trickStart: CGFloat?       // set while a frame-animated trick plays
+    var frames: [String: [NSImage]] = [:]
+    let species: Species? = { let a = (petConfig.animal ?? "fox").lowercased(); return a == "blob" ? nil : Species.named(a) }()
+    var fps: CGFloat { CGFloat(petConfig.frameRate ?? 10) }
+    var trickPlaying: Bool { guard let s = trickStart, let n = frames["trick"]?.count else { return false }; return t >= s && (t - s) * fps < CGFloat(n) }
 
     var onClick: (() -> Void)?
     var onDoubleClick: (() -> Void)?
@@ -48,17 +55,30 @@ final class PetView: NSView {
         ctx.translateBy(x: base.x, y: base.y + lift)
         ctx.scaleBy(x: facing * (1 + squash * 0.12), y: 1 - squash * 0.12 + breathe)
         if thinking { ctx.rotate(by: sin(t * 6) * 0.06) }
-        if let sprite {
-            let aspect = sprite.size.width / max(1, sprite.size.height)
+        if let image = currentFrame() ?? sprite {
+            let aspect = image.size.width / max(1, image.size.height)
             let h = size, w = h * aspect
-            sprite.draw(in: NSRect(x: -w / 2, y: 0, width: w, height: h))
+            image.draw(in: NSRect(x: -w / 2, y: 0, width: w, height: h))
+        } else if let species {
+            drawCritter(species, size: size, t: t, blink: blink, walk: walkPhase, walking: walking, colorOverride: petConfig.color, bellyOverride: petConfig.belly)
         } else {
             drawBlob(size)
         }
         ctx.restoreGState()
     }
 
-    /// The default pet when there's no sprite: a round, blinking blob in the pet's colour.
+    /// Picks the animation frame for the current state, if the pet has animated frames.
+    func currentFrame() -> NSImage? {
+        if let start = trickStart, let trick = frames["trick"], !trick.isEmpty {
+            let i = Int((t - start) * fps)
+            if i >= 0 && i < trick.count { return trick[i] }
+        }
+        if walking > 0.5, let walk = frames["walk"], !walk.isEmpty { return walk[Int(t * fps) % walk.count] }
+        guard let idle = frames["idle"], !idle.isEmpty else { return nil }
+        return blink > 0.3 && idle.count > 1 ? idle[1] : idle[0]
+    }
+
+    /// The blob look (pet.json "animal": "blob"): a round, blinking blob in the pet's colour.
     func drawBlob(_ s: CGFloat) {
         let body = NSBezierPath(ovalIn: NSRect(x: -s * 0.45, y: 0, width: s * 0.9, height: s * 0.82))
         tint.blended(withFraction: 0.45, of: .black)!.setStroke(); body.lineWidth = max(1.5, s * 0.02)
@@ -199,6 +219,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         window.isOpaque = false; window.backgroundColor = .clear; window.hasShadow = false
         window.level = .floating; window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         view = PetView(frame: NSRect(origin: .zero, size: winSize), sprite: sprite, tint: petConfig.tint)
+        view.frames = petLoadFrames()
         view.onClick = { [weak self] in self?.poke() }
         view.onDoubleClick = { [weak self] in self?.chat.toggle() }
         view.onMenu = { [weak self] e in self?.showMenu(e) }
@@ -258,12 +279,17 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
             if hopPhase >= 1 { hopPhase = -1; view.hop = 0; view.squash = 0.6 }
         }
 
+        let isWalking = walkTarget != nil && !view.dragging
+        view.walking = isWalking ? min(1, view.walking + dt * 6) : max(0, view.walking - dt * 6)
+        view.walkPhase += dt * (quitting ? 16 : 9) * view.walking
         if let target = walkTarget, !view.dragging {
             let speed: CGFloat = quitting ? 320 : 70
             let step = min(abs(target - x), speed * dt)
             x += target > x ? step : -step
             view.facing = target > x ? 1 : -1
-            view.hop = abs(sin(view.t * (quitting ? 14 : 9))) * 0.25
+            // Pets with walk frames or drawn feet only bob a little; a single picture bounces along.
+            let bounce: CGFloat = view.frames["walk"] != nil ? 0 : (view.sprite == nil && view.species != nil ? 0.07 : 0.25)
+            view.hop = abs(sin(view.walkPhase)) * bounce
             if abs(target - x) < 0.5 {
                 walkTarget = nil; view.hop = 0
                 if quitting { NSApp.terminate(nil) }
@@ -280,7 +306,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
 
         if !view.dragging { window.setFrameOrigin(NSPoint(x: x, y: screen.minY)) }
         view.needsDisplay = true
-        let lively = walkTarget != nil || hopPhase >= 0 || view.dragging || view.squash > 0.01 || view.blink > 0.01 || view.thinking || quitting
+        let lively = walkTarget != nil || view.walking > 0 || hopPhase >= 0 || view.dragging || view.squash > 0.01 || view.blink > 0.01 || view.thinking || view.trickPlaying || quitting
         setFrameRate(lively ? 60 : 12)
     }
 
@@ -288,7 +314,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
     func say(_ text: String, seconds: Double = 4) { bubble.say(text, above: window.frame, seconds: seconds) }
 
     func poke() {
-        view.squash = 1; hopPhase = 0
+        if view.frames["trick"] != nil { view.trickStart = view.t } else { view.squash = 1; hopPhase = 0 }
         let lines = petConfig.idleLines ?? []
         say(lines.randomElement() ?? "Hi! Double-click me to chat.")
     }
@@ -298,6 +324,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         chat.addMenuItems(to: menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Hop", action: #selector(hopNow), keyEquivalent: "").target = self
+        if view.frames["trick"] != nil { menu.addItem(withTitle: "Do a Trick", action: #selector(trickNow), keyEquivalent: "").target = self }
         let wander = menu.addItem(withTitle: "Wander Around", action: #selector(toggleWander), keyEquivalent: ""); wander.target = self; wander.state = wanderOn ? .on : .off
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit \(petConfig.name)", action: #selector(quit), keyEquivalent: "").target = self
@@ -305,6 +332,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func hopNow() { hopPhase = 0 }
+    @objc func trickNow() { view.trickStart = view.t }
     @objc func toggleWander() { wanderOn.toggle() }
     /// Waves goodbye and runs off the nearest edge of the screen, then quits.
     @objc func quit() {
@@ -313,6 +341,16 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         let goRight = window.frame.midX > screen.midX
         walkTarget = goRight ? screen.maxX + 20 : screen.minX - winSize.width - 20
     }
+}
+
+/// Loads pet.json "frames" from the app bundle.
+func petLoadFrames() -> [String: [NSImage]] {
+    var out: [String: [NSImage]] = [:]
+    for (state, files) in petConfig.frames ?? [:] {
+        let images = files.compactMap { Bundle.main.url(forResource: $0, withExtension: nil).flatMap { NSImage(contentsOf: $0) } }
+        if !images.isEmpty { out[state] = images }
+    }
+    return out
 }
 
 // <Pet> --snapshot <dir>: renders the pet to PNGs (poses, plus an animation strip) without opening a window.
@@ -326,6 +364,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLi
     let sprite = petConfig.sprite.flatMap { $0.isEmpty ? nil : Bundle.main.url(forResource: $0, withExtension: nil) }.flatMap { NSImage(contentsOf: $0) }
     func render(_ name: String, _ setup: (PetView) -> Void) {
         let v = PetView(frame: NSRect(origin: .zero, size: size), sprite: sprite, tint: petConfig.tint)
+        v.frames = petLoadFrames()
         setup(v)
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
                                          samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
@@ -337,16 +376,45 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLi
     render("blink") { $0.blink = 1 }
     render("hop") { $0.hop = 0.85; $0.squash = 0 }
     render("squash") { $0.squash = 1 }
+    render("walk") { $0.walking = 1; $0.walkPhase = 1.2; $0.t = 0.15 }
+    render("trick") { $0.trickStart = 0; $0.t = 0.45 }
     // A 2.4 s loop at 20 fps: breathe, blink, hop, land.
     for f in 0..<48 {
         let t = CGFloat(f) / 20
         render(String(format: "frame-%02d", f)) { v in
             v.t = t
             v.blink = abs(t - 0.6) < 0.08 ? 1 : 0
-            let hp = (t - 1.2) / 0.55
-            v.hop = (0...1).contains(hp) ? sin(hp * .pi) : 0
-            let land = t - 1.75
-            v.squash = (0...0.35).contains(land) ? 0.6 * (1 - land / 0.35) : 0
+            if v.frames["trick"] != nil {
+                v.trickStart = 1.2          // frame pets play their trick
+            } else {
+                let hp = (t - 1.2) / 0.55
+                v.hop = (0...1).contains(hp) ? sin(hp * .pi) : 0
+                let land = t - 1.75
+                v.squash = (0...0.35).contains(land) ? 0.6 * (1 - land / 0.35) : 0
+            }
+        }
+    }
+    exit(0)
+}
+
+// <Pet> --snapshot-animals <dir>: renders every drawn animal (idle, blink, walk) to compare looks.
+if let i = CommandLine.arguments.firstIndex(of: "--snapshot-animals"), i + 1 < CommandLine.arguments.count {
+    let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    _ = NSApplication.shared
+    let s: CGFloat = 220
+    let size = NSSize(width: s * 1.3, height: s * 1.25)
+    for name in ["fox", "cat", "bunny", "bear", "panda", "penguin", "frog", "mouse", "lion"] {
+        for (pose, blink, walking, phase) in [("idle", CGFloat(0), CGFloat(0), CGFloat(0)), ("blink", 1, 0, 0), ("walk", 0, 1, 1.3)] {
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
+                                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { continue }
+            rep.size = size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSGraphicsContext.current?.cgContext.translateBy(x: size.width / 2, y: 14)
+            drawCritter(Species.named(name), size: s, t: 0.6, blink: blink, walk: phase, walking: walking, colorOverride: nil, bellyOverride: nil)
+            NSGraphicsContext.restoreGraphicsState()
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name)-\(pose).png"))
         }
     }
     exit(0)

@@ -29,10 +29,9 @@ if [[ -z "$DIR" ]]; then
   read "PERSON?Describe $NAME's personality in a sentence or two: "
   read "SKILLS?What's $NAME for? (e.g. explain my code, tech news; comma-separated, Return to skip): "
   read "FOLDER?A folder of your projects $NAME may read (e.g. ~/Code; Return to skip): "
-  read "COLOR?Colour as #RRGGBB (Return for orange): "
-  read "EARS?Ears: cat, bunny, bear, antenna or none (Return for cat): "
+  read "ANIMAL?Animal: fox, cat, bunny, bear, panda, penguin, frog, mouse or lion (Return for fox): "
   mkdir -p "pets/$NAME"
-  NAME="$NAME" OWNER="$OWNER" PERSON="$PERSON" SKILLS="$SKILLS" FOLDER="$FOLDER" COLOR="${COLOR:-#F2A541}" EARS="${EARS:-cat}" /usr/bin/python3 - "pets/$NAME/pet.json" <<'PY'
+  NAME="$NAME" OWNER="$OWNER" PERSON="$PERSON" SKILLS="$SKILLS" FOLDER="$FOLDER" ANIMAL="${ANIMAL:-fox}" /usr/bin/python3 - "pets/$NAME/pet.json" <<'PY'
 import json, os, sys
 cfg = {
   "name": os.environ["NAME"],
@@ -41,8 +40,7 @@ cfg = {
   "greeting": f"Hi! I'm {os.environ['NAME']}. Ask me about your projects, the news, or anything.",
   "skills": [s.strip() for s in os.environ["SKILLS"].split(",") if s.strip()],
   "projectsFolders": [os.environ["FOLDER"]] if os.environ["FOLDER"] else [],
-  "color": os.environ["COLOR"],
-  "ears": os.environ["EARS"],
+  "animal": os.environ["ANIMAL"].strip().lower() or "fox",
   "size": 110,
   "idleLines": ["Hi!", "Double-click me to chat.", "I'm watching the desktop for you."],
   "wander": True,

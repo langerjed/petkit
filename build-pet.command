@@ -19,15 +19,14 @@ build_one() {
   local OUT="$DIR/build/$NAME.app"
   local TMP="$(mktemp -d)"
   rm -rf "$OUT"; mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
-  cat "$KIT/engine/PetKit.swift" "$KIT/engine/PetApp.swift" > "$TMP/main.swift"
+  cat "$KIT/engine/PetKit.swift" "$KIT/engine/Critters.swift" "$KIT/engine/PetApp.swift" > "$TMP/main.swift"
   echo "Building $NAME…"
   swiftc -O -o "$OUT/Contents/MacOS/$SAFE" "$TMP/main.swift" -framework AppKit
   rm -rf "$TMP"
   cp "$CONFIG" "$OUT/Contents/Resources/pet.json"
-  if [[ -n "$SPRITE" ]]; then
-    [[ -f "$DIR/$SPRITE" ]] || { echo "pet.json names sprite \"$SPRITE\", but it isn't in $DIR."; return 1; }
-    cp "$DIR/$SPRITE" "$OUT/Contents/Resources/"
-  fi
+  if [[ -n "$SPRITE" && ! -f "$DIR/$SPRITE" ]]; then echo "pet.json names sprite \"$SPRITE\", but it isn't in $DIR."; return 1; fi
+  # Every picture next to pet.json (sprite and animation frames) goes into the app.
+  for img in "$DIR"/*.png(N); do cp "$img" "$OUT/Contents/Resources/"; done
   cat > "$OUT/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
