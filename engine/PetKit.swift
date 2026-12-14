@@ -55,7 +55,9 @@ struct PetConfig: Codable {
 
 let petHome = FileManager.default.homeDirectoryForCurrentUser
 let petConfig = PetConfig.current
-let petKitDir = petHome.appendingPathComponent("Library/Application Support/PetKit")
+/// Where pets keep their settings and shared memory. PETKIT_SUPPORT_DIR overrides it (the tests use a temporary folder).
+let petKitDir = ProcessInfo.processInfo.environment["PETKIT_SUPPORT_DIR"].map { URL(fileURLWithPath: $0) }
+    ?? petHome.appendingPathComponent("Library/Application Support/PetKit")
 let petSupportDir = petKitDir.appendingPathComponent(petConfig.name)
 
 func petExpand(_ path: String) -> String {

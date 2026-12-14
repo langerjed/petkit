@@ -1,15 +1,18 @@
 # Contributing
 
-Thanks for helping! PetKit is deliberately small: three Swift files, a few shell scripts, no dependencies.
+Thanks for helping! PetKit is deliberately small: four Swift files, a few shell scripts, no dependencies.
 
 ## Layout
+- `engine/PetShell.swift`: app plumbing with no pet in it: single instance, sleep/lock pause, multiple displays, Start at Login.
 - `engine/PetKit.swift`: config (`pet.json`), the Claude brain, the safety guard, shared memory, the chat window.
 - `engine/Critters.swift`: the drawn animals (one renderer, a `Species` per animal). Adding an animal = a new case in `Species.named`.
 - `engine/PetApp.swift`: the pet window, drawing, animation, speech bubble, menu, `--snapshot` render modes.
 - `setup/interview.py`: the Claude-guided setup behind `new-pet.command` (Claude gets no tools; the script writes `pet.json`).
-- `build-pet.command`: joins the three engine files into one `main.swift` and compiles with `swiftc`. No Xcode project.
+- `tests/`: `run-tests.sh` compiles the engine (without the window code) with `PetKitTests.swift` and runs it in a temporary folder.
+- `build-pet.command`: joins the four engine files into one `main.swift` and compiles with `swiftc`. No Xcode project.
 
 ## Before opening a PR
+0. Run the tests: `./tests/run-tests.sh`
 1. Build every example pet:
    ```bash
    PETKIT_NO_INSTALL=1 ./build-pet.command
@@ -26,7 +29,7 @@ Thanks for helping! PetKit is deliberately small: three Swift files, a few shell
    ```
 4. If the look changed, refresh the README images with `./tools/render-images.command` (needs Pillow).
 
-CI runs the build, the render smoke test, and guard checks on every push.
+CI runs the tests, the build, the render smoke test, and guard checks on every push.
 
 ## Ground rules
 - **The brain stays read-only.** PRs that give pets write or shell tools won't be merged. Pets that change things belong in a fork, with their own safety design.

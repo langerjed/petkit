@@ -19,7 +19,7 @@ build_one() {
   local OUT="$DIR/build/$NAME.app"
   local TMP="$(mktemp -d)"
   rm -rf "$OUT"; mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
-  cat "$KIT/engine/PetKit.swift" "$KIT/engine/Critters.swift" "$KIT/engine/PetApp.swift" > "$TMP/main.swift"
+  cat "$KIT/engine/PetShell.swift" "$KIT/engine/PetKit.swift" "$KIT/engine/Critters.swift" "$KIT/engine/PetApp.swift" > "$TMP/main.swift"
   echo "Building $NAME…"
   swiftc -O -o "$OUT/Contents/MacOS/$SAFE" "$TMP/main.swift" -framework AppKit
   rm -rf "$TMP"

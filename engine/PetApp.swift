@@ -176,7 +176,7 @@ final class BubbleWindow: NSWindow {
         let fit = label.sizeThatFits(NSSize(width: width - 24, height: 400))
         let size = NSSize(width: width, height: min(110, fit.height + 18))
         label.frame = NSRect(x: 12, y: 9, width: width - 24, height: size.height - 18)
-        let vf = NSScreen.main?.visibleFrame ?? .zero
+        let vf = PetScreens.visibleFrame(for: petFrame)
         var x = petFrame.midX - size.width / 2
         x = min(max(x, vf.minX + 6), vf.maxX - size.width - 6)
         setFrame(NSRect(x: x, y: petFrame.maxY - 6, width: size.width, height: size.height), display: true)
@@ -209,7 +209,14 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
     var quitting = false
 
     var winSize: NSSize { let s = petConfig.displaySize; return NSSize(width: s * 1.5 + 40, height: s * 1.4 + 20) }
-    var screen: NSRect { NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1400, height: 900) }
+    /// The display the pet lives on: the menu-bar screen at first, then wherever it was last dropped.
+    var screenID: CGDirectDisplayID?
+    var screen: NSRect {
+        (NSScreen.screens.first { $0.petDisplayID == screenID } ?? NSScreen.screens.first)?.visibleFrame ?? PetScreens.primaryVisibleFrame
+    }
+    var power: PetPowerWatch?
+    lazy var loginItem = PetLoginMenuTarget(PetLoginItem(label: "local.petkit.\(petConfig.name.lowercased().filter { $0.isLetter || $0.isNumber })",
+                                                         executable: Bundle.main.executablePath ?? CommandLine.arguments[0]))
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -227,7 +234,11 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         view.onDoubleClick = { [weak self] in self?.chat.toggle() }
         view.onMenu = { [weak self] e in self?.showMenu(e) }
         view.onDrag = { [weak self] p in self?.walkTarget = nil; self?.window.setFrameOrigin(p) }
-        view.onDragEnd = { [weak self] in guard let self else { return }; self.x = self.window.frame.minX; self.hopPhase = 0.5 }  // drop back down
+        view.onDragEnd = { [weak self] in   // drop back down onto whichever screen it was dragged to
+            guard let self else { return }
+            self.screenID = PetScreens.screen(for: self.window.frame)?.petDisplayID
+            self.x = self.clampX(self.window.frame.minX); self.hopPhase = 0.5
+        }
         window.contentView = view
         window.orderFrontRegardless()
 
@@ -237,13 +248,14 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         chat.onReply = { [weak self] text, _ in self?.say(text.count > 120 ? String(text.prefix(118)) + "…" : text, seconds: 6) }
         chat.onSay = { [weak self] text in self?.say(text) }
 
-        let wc = NSWorkspace.shared.notificationCenter, dc = DistributedNotificationCenter.default()
-        for (n, p) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false),
-                       (NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
-            wc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.setPaused(p) }
+        power = PetPowerWatch { [weak self] asleep in self?.setPaused(asleep) }
+        // A display was unplugged or rearranged: stay on a screen that still exists.
+        PetScreens.onChange { [weak self] in
+            guard let self else { return }
+            if !NSScreen.screens.contains(where: { $0.petDisplayID == self.screenID }) { self.screenID = nil }
+            self.x = self.clampX(self.x); if let t = self.walkTarget { self.walkTarget = self.clampX(t) }
+            if !self.view.dragging { self.window.setFrameOrigin(NSPoint(x: self.x, y: self.screen.minY)) }
         }
-        dc.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.setPaused(true) }
-        dc.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in self?.setPaused(false) }
 
         setFrameRate(60)
         hopPhase = 0
@@ -313,6 +325,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         setFrameRate(lively ? 60 : 12)
     }
 
+    func clampX(_ value: CGFloat) -> CGFloat { quitting ? value : min(max(value, screen.minX), max(screen.minX, screen.maxX - winSize.width)) }
+
     // MARK: Interactions
     func say(_ text: String, seconds: Double = 4) { bubble.say(text, above: window.frame, seconds: seconds) }
 
@@ -329,6 +343,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Hop", action: #selector(hopNow), keyEquivalent: "").target = self
         if view.frames["trick"] != nil { menu.addItem(withTitle: "Do a Trick", action: #selector(trickNow), keyEquivalent: "").target = self }
         let wander = menu.addItem(withTitle: "Wander Around", action: #selector(toggleWander), keyEquivalent: ""); wander.target = self; wander.state = wanderOn ? .on : .off
+        menu.addItem(loginItem.menuItem())
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit \(petConfig.name)", action: #selector(quit), keyEquivalent: "").target = self
         NSMenu.popUpContextMenu(menu, with: event, for: view)
@@ -439,9 +454,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--snapshot-chat"), i + 3 < Comm
     exit(0)
 }
 
-let petLockPath = "/tmp/petkit-\(petConfig.name.lowercased().filter { $0.isLetter || $0.isNumber }).lock"
-let petLockFd = open(petLockPath, O_CREAT | O_RDWR, 0o600)
-if petLockFd < 0 || flock(petLockFd, LOCK_EX | LOCK_NB) != 0 { exit(0) }   // already running
+petShellSingleInstance("/tmp/petkit-\(petConfig.name.lowercased().filter { $0.isLetter || $0.isNumber }).lock")   // already running → exit
 
 let app = NSApplication.shared
 let delegate = PetAppDelegate()

@@ -105,12 +105,12 @@ open ~/Applications/Sol.app
 |---|---|
 | **Click** | It hops and says one of its lines |
 | **Double-click** | Opens or closes the chat window |
-| **Drag** | Moves it along the screen |
-| **Right-click** | Talk, New Conversation, Projects ▸ (ask about one or open its folder), Hop, Wander Around, Quit |
+| **Drag** | Moves it along the screen, or onto another display (it stays there) |
+| **Right-click** | Talk, New Conversation, Projects ▸ (ask about one or open its folder), Hop, Wander Around, Start at Login, Quit |
 
 **Quit** is instant: your pet says bye and runs off the edge of the screen.
 
-**Start at login:** open System Settings → General → Login Items and add `~/Applications/<Name>.app`.
+**Start at login:** right-click → **Start at Login**. It adds a small login item (`~/Library/LaunchAgents/local.petkit.<name>.plist`) that also restarts the pet if it ever crashes. Click it again to turn it off.
 
 ---
 
@@ -210,6 +210,7 @@ The token is stored only in your macOS Keychain, as "PetKit - Claude token", and
 
 ```
  your pet (a tiny native app)
+ ├─ PetShell.swift ─ one copy at a time, sleep/lock pause, multiple displays, start at login
  ├─ PetApp.swift  ── window at the bottom of the screen, animation, speech bubble, menu
  ├─ Critters.swift ─ the nine drawn animals (or your own frames)
  └─ PetKit.swift  ── chat window ──► claude -p  (Claude Code, headless)
@@ -218,9 +219,10 @@ The token is stored only in your macOS Keychain, as "PetKit - Claude token", and
                                       └─ guard hook ── blocks secrets and every other tool
 ```
 
-- **The build** joins the three engine files and compiles them with `swiftc` into a small app bundle. Your `pet.json` and pictures go inside the app. No Xcode project, no packages.
+- **The build** joins the four engine files and compiles them with `swiftc` into a small app bundle. Your `pet.json` and pictures go inside the app. No Xcode project, no packages.
 - **Each message** runs Claude Code once in the background, resuming the same conversation. New Conversation starts fresh.
-- **CPU:** the pet redraws at 60 fps only while something is moving and drops to 12 fps when calm. It stops entirely while your screen is asleep or locked.
+- **CPU:** the pet redraws at 60 fps only while something is moving and drops to 12 fps when calm. It stops entirely while your screen is asleep or locked, or while the Mac sleeps.
+- **Tests:** `./tests/run-tests.sh` checks the safety guard, pet.json parsing, memory, projects and the app plumbing (CI runs it too).
 - **Try the brain from Terminal:**
   ```bash
   ~/Applications/Ember.app/Contents/MacOS/Ember --ask "What's new in tech today?"
@@ -233,9 +235,10 @@ Privacy and the safety guard are described in [SECURITY.md](SECURITY.md). Short 
 ## Uninstall
 
 1. Quit the pet (right-click → Quit).
-2. Delete `~/Applications/<Name>.app`.
-3. Delete `~/Library/Application Support/PetKit/<Name>`. To remove everything, including shared memory, delete the whole `PetKit` folder.
-4. Optional: delete the "PetKit - Claude token" item in Keychain Access.
+2. If you turned on Start at Login, turn it off first (or delete `~/Library/LaunchAgents/local.petkit.<name>.plist`).
+3. Delete `~/Applications/<Name>.app`.
+4. Delete `~/Library/Application Support/PetKit/<Name>`. To remove everything, including shared memory, delete the whole `PetKit` folder.
+5. Optional: delete the "PetKit - Claude token" item in Keychain Access.
 
 ## FAQ
 
