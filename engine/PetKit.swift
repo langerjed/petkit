@@ -18,7 +18,7 @@ struct PetConfig: Codable {
     var animal: String?              // drawn animal: fox, cat, bunny, bear, panda, penguin, frog, mouse, lion (default fox)
     var belly: String?               // belly/muzzle colour for drawn animals, "#RRGGBB"
     var sprite: String?              // a single PNG next to pet.json, used instead of a drawn animal
-    var frames: [String: [String]]?  // animated art: "idle" (2nd frame = blink), "walk", "trick" → lists of PNGs next to pet.json
+    var frames: [String: [String]]?  // animated art: "idle" (last frame = blink, the rest loop as breathing), "walk", "trick" → lists of PNGs next to pet.json
     var frameRate: Double?           // frames per second for "walk" and "trick" (default 10)
     var size: Double?                // height in points (default 120)
     var color: String?               // blob colour, "#RRGGBB" (default warm orange)

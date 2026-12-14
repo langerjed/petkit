@@ -8,3 +8,4 @@ PROJECT_CONTEXT.md
 *.token
 .env
 .env.*
+codex-art-brief.md

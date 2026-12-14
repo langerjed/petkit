@@ -75,7 +75,10 @@ final class PetView: NSView {
         }
         if walking > 0.5, let walk = frames["walk"], !walk.isEmpty { return walk[Int(t * fps) % walk.count] }
         guard let idle = frames["idle"], !idle.isEmpty else { return nil }
-        return blink > 0.3 && idle.count > 1 ? idle[1] : idle[0]
+        // The last idle frame is the blink; the frames before it loop slowly as breathing.
+        if blink > 0.3 && idle.count > 1 { return idle[idle.count - 1] }
+        let loop = max(1, idle.count - 1)
+        return idle[loop == 1 ? 0 : Int(t * fps / 4) % loop]
     }
 
     /// The blob look (pet.json "animal": "blob"): a round, blinking blob in the pet's colour.
