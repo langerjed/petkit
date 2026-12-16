@@ -24,8 +24,15 @@ check(blocked("Read", ["file_path": "/Users/x/.config/gh/hosts.yml"]), "blocks t
 check(blocked("Write", ["file_path": "/tmp/x"]), "blocks writing")
 check(blocked("Edit", ["file_path": "/tmp/x"]), "blocks editing")
 check(blocked("Bash", ["command": "ls"]), "blocks shell commands")
-check(!blocked("WebSearch", ["query": "news"]), "allows web search")
-check(!blocked("WebFetch", ["url": "https://example.com"]), "allows web fetch")
+check(blocked("WebSearch", ["query": "news"]), "respects webSearch=false for search")
+check(blocked("WebFetch", ["url": "https://example.com"]), "respects webSearch=false for fetch")
+check(blocked("Read", [:]), "missing read path is denied")
+check(blocked("Read", ["file_path": ".ssh/config"]), "relative credential paths are blocked")
+let sampleSecret = fixture.appendingPathComponent(".env")
+try Data().write(to: sampleSecret)
+let link = fixture.appendingPathComponent("notes")
+try FileManager.default.createSymbolicLink(at: link, withDestinationURL: sampleSecret)
+check(blocked("Read", ["file_path": link.path]), "checks symlink targets")
 check(blocked("Glob", ["pattern": "**/.env"]), "blocks globbing for .env")
 check(!blocked("Glob", ["pattern": "**/*.swift"]), "allows ordinary globs")
 check(blocked("Grep", ["pattern": "x", "path": "/Users/x/.ssh"]), "blocks grepping SSH")
@@ -41,7 +48,12 @@ let perms = (try? FileManager.default.attributesOfItem(atPath: petMemoryFile.pat
 check(perms == 0o600, "memory file is private (600)")
 check(petRecentMemory().contains("with Mochi"), "recent memory includes the newest entry")
 for i in 0..<(petMemoryKeep + 60) { petRemember(pet: "Ember", you: "n\(i)", reply: "r") }
-check(petReadMemory().count <= petMemoryKeep + 50 && petReadMemory().last?.you == "n\(petMemoryKeep + 59)", "memory trims to the newest entries")
+check(petReadMemory().count == petMemoryKeep && petReadMemory().last?.you == "n\(petMemoryKeep + 59)", "memory trims to the newest entries")
+DispatchQueue.concurrentPerform(iterations: 12) { i in
+    petRemember(pet: "Writer\(i)", you: "concurrent", reply: "ok")
+}
+check(Set(petReadMemory().suffix(12).map(\.pet)).count == 12, "concurrent writers preserve each exchange")
+check((try? FileManager.default.attributesOfItem(atPath: petMemoryFile.path)[.posixPermissions] as? Int) == 0o600, "memory stays private after rotation")
 check(petRecentMemory().count <= petMemoryPromptBudget + 200, "recent memory stays within the prompt budget")
 check(petOneLine("a\nb", 10) == "a b", "petOneLine joins lines")
 check(petOneLine(String(repeating: "x", count: 20), 10).count == 10, "petOneLine truncates to the limit")
@@ -112,6 +124,41 @@ power.set("screens", false)
 check(changes == [true, false] && !power.asleep, "wakes once everything is clear: \(changes)")
 power.set("system", true); power.set("screens", false)
 check(changes == [true, false, true, false], "screen wake also clears a system sleep: \(changes)")
+
+// Use isolated notification centers. Never post sleep or lock events to the Mac.
+let workspace = NotificationCenter(), distributed = NotificationCenter()
+var transitions: [Bool] = []
+var watch: PetPowerWatch? = PetPowerWatch(workspace: workspace, distributed: distributed) { transitions.append($0) }
+for _ in 0..<2 { workspace.post(name: NSWorkspace.screensDidSleepNotification, object: nil) }
+workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+check(transitions == [true] && watch?.asleep == true, "dark wake leaves sleeping screens paused")
+distributed.post(name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+workspace.post(name: NSWorkspace.screensDidWakeNotification, object: nil)
+workspace.post(name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+distributed.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+check(transitions == [true], "inactive session remains paused after unlock")
+workspace.post(name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+check(transitions == [true, false], "resumes exactly once when active")
+watch = nil
+workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+check(transitions == [true, false], "released watch no longer fires")
+
+let left = NSRect(x: -800, y: 0, width: 800, height: 600)
+var monitors = [area, left]
+var origin = NSPoint(x: -600, y: 120)
+let displayObserver = PetScreens.onChange(center: workspace) {
+    if let index = PetScreens.nearest(to: origin, in: monitors) {
+        origin = PetScreens.clamp(origin, size: NSSize(width: 110, height: 110), in: monitors[index])
+    }
+}
+workspace.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+check(origin.x == -600, "negative display coordinates survive unchanged")
+monitors.removeLast()
+workspace.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+check(origin == NSPoint(x: 0, y: 120), "display removal brings the pet back into view")
+check(PetScreens.nearest(to: origin, in: []) == nil, "no displays during a switch")
+workspace.removeObserver(displayObserver)
 
 let agents = fixture.appendingPathComponent("LaunchAgents")
 let login = PetLoginItem(label: "local.petkit.test", executable: "/Applications/Test.app/Contents/MacOS/Test", agentsDir: agents, useLaunchctl: false)

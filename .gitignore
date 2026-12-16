@@ -9,3 +9,16 @@ PROJECT_CONTEXT.md
 .env
 .env.*
 codex-art-brief.md
+__pycache__/
+*.key
+*.pem
+*-openai-key
+memory.jsonl*
+brain-settings.json
+# New pets may contain personal prompts, owner names and project paths.
+/pets/*
+!/pets/Ember/
+!/pets/Bramble/
+!/pets/Mochi/
+!/pets/Pebble/
+!/pets/Sol/

@@ -2,6 +2,7 @@
 # Runs PetKit's tests: ./tests/run-tests.sh   (needs swiftc, like building a pet)
 set -e
 KIT="${0:A:h:h}"
+/usr/bin/python3 -B "$KIT/tests/test_build.py"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/fixture/projects/"{alpha,beta,_private,.hidden} "$TMP/fixture/extra"

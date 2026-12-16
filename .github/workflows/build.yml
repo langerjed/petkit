@@ -4,13 +4,18 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Setup interview script compiles
-        run: python3 -m py_compile setup/interview.py
+        run: python3 -m py_compile setup/interview.py setup/build.py
       - name: Unit tests (guard, config, memory, projects, screens, login item)
         run: ./tests/run-tests.sh
       - name: Build every example pet
@@ -18,6 +23,7 @@ jobs:
       - name: Render each pet (smoke test, no window)
         run: |
           for n in Sol Ember Mochi Bramble Pebble; do
+            codesign --verify --strict "pets/$n/build/$n.app"
             pets/$n/build/$n.app/Contents/MacOS/$n --snapshot "$RUNNER_TEMP/$n"
             test -s "$RUNNER_TEMP/$n/idle.png"
           done

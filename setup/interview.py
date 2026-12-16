@@ -6,6 +6,7 @@ or exits 2 when Claude isn't available (new-pet.command then falls back to plain
 Claude gets no tools here: it only talks. This script writes pet.json itself.
 """
 import glob, json, os, re, shutil, subprocess, sys, tempfile
+from build import executable_name
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ANIMALS = ["fox", "cat", "bunny", "bear", "panda", "penguin", "frog", "mouse", "lion"]
@@ -158,12 +159,17 @@ def main():
         print("That ran long, so let's stop here. Run new-pet.command again any time.")
         sys.exit(1)
 
-    folder = os.path.join(KIT, "pets", cfg["name"])
-    if os.path.exists(folder):
-        n = 2
-        while os.path.exists(f"{folder} {n}"):
-            n += 1
-        folder = f"{folder} {n}"
+    original = cfg["name"]
+    try:
+        executable_name(original)
+    except ValueError as error:
+        sys.exit(str(error))
+    folder = os.path.join(KIT, "pets", original)
+    n = 2
+    while os.path.lexists(folder):
+        cfg["name"] = f"{original} {n}"
+        folder = os.path.join(KIT, "pets", cfg["name"])
+        n += 1
     os.makedirs(folder)
     if sprite:
         src = os.path.expanduser(sprite)

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping! PetKit is deliberately small: four Swift files, a few shell scripts, no dependencies.
+Thanks for helping! PetKit is deliberately small: four Swift files, shell entry points and Python standard library helpers.
 
 ## Layout
 - `engine/PetShell.swift`: app plumbing with no pet in it: single instance, sleep/lock pause, multiple displays, Start at Login.
@@ -9,10 +9,10 @@ Thanks for helping! PetKit is deliberately small: four Swift files, a few shell 
 - `engine/PetApp.swift`: the pet window, drawing, animation, speech bubble, menu, `--snapshot` render modes.
 - `setup/interview.py`: the Claude-guided setup behind `new-pet.command` (Claude gets no tools; the script writes `pet.json`).
 - `tests/`: `run-tests.sh` compiles the engine (without the window code) with `PetKitTests.swift` and runs it in a temporary folder.
-- `build-pet.command`: joins the four engine files into one `main.swift` and compiles with `swiftc`. No Xcode project.
+- `build-pet.command` runs `setup/build.py`, which validates each config, compiles the engine once and signs each app locally. The build tests use temporary folders.
 
 ## Before opening a PR
-0. Run the tests: `./tests/run-tests.sh`
+0. Run the tests with `./tests/run-tests.sh`
 1. Build every example pet:
    ```bash
    PETKIT_NO_INSTALL=1 ./build-pet.command
@@ -36,3 +36,5 @@ CI runs the tests, the build, the render smoke test, and guard checks on every p
 - Keep new `pet.json` fields optional, with sensible defaults.
 - Keep CPU low. Draw at full frame rate only while something moves (see `setFrameRate`).
 - Never commit tokens, keys or personal paths.
+
+New pet folders are ignored. To contribute an example, clear personal fields and add its folder to the exceptions in `.gitignore`.

@@ -37,9 +37,10 @@ final class PetPowerWatch {
     private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
     private let onChange: (Bool) -> Void
 
-    init(onChange: @escaping (Bool) -> Void) {
+    init(workspace wc: NotificationCenter = NSWorkspace.shared.notificationCenter,
+         distributed dc: NotificationCenter = DistributedNotificationCenter.default(),
+         onChange: @escaping (Bool) -> Void) {
         self.onChange = onChange
-        let wc = NSWorkspace.shared.notificationCenter, dc = DistributedNotificationCenter.default()
         let pairs: [(NotificationCenter, Notification.Name, String, Bool)] = [
             (wc, NSWorkspace.screensDidSleepNotification, "screens", true),
             (wc, NSWorkspace.screensDidWakeNotification, "screens", false),
@@ -59,8 +60,8 @@ final class PetPowerWatch {
     /// Public so tests (and pets) can drive it directly.
     func set(_ reason: String, _ on: Bool) {
         if on { reasons.insert(reason) } else { reasons.remove(reason) }
-        // Waking the screens or the Mac also means it's no longer asleep for the other "sleep" reason.
-        if !on && (reason == "screens" || reason == "system") { reasons.remove("screens"); reasons.remove("system") }
+        // A dark wake can leave the display asleep. Only a display wake implies both are up.
+        if !on && reason == "screens" { reasons.remove("system") }
         let now = !reasons.isEmpty
         guard now != asleep else { return }
         asleep = now
@@ -75,11 +76,16 @@ extension NSScreen {
 }
 
 enum PetScreens {
-    /// The screen that holds `point`, else the one nearest to it, else the menu-bar screen.
+    // Work with rectangles so hot-plug behavior can be tested without a second monitor.
+    static func nearest(to point: NSPoint, in frames: [NSRect]) -> Int? {
+        frames.firstIndex { $0.contains(point) }
+            ?? frames.indices.min { distance(frames[$0], point) < distance(frames[$1], point) }
+    }
+
+    /// The screen that holds `point`, or the nearest one when the point falls in a gap.
     static func screen(containing point: NSPoint) -> NSScreen? {
         let screens = NSScreen.screens
-        if let s = screens.first(where: { $0.frame.contains(point) }) { return s }
-        return screens.min { distance($0.frame, point) < distance($1.frame, point) } ?? NSScreen.main
+        return nearest(to: point, in: screens.map(\.frame)).map { screens[$0] }
     }
     static func screen(for rect: NSRect) -> NSScreen? { screen(containing: NSPoint(x: rect.midX, y: rect.midY)) }
 
@@ -103,9 +109,44 @@ enum PetScreens {
     }
 
     /// Calls `handler` (on the main queue) when displays are added, removed, moved or resized.
-    @discardableResult static func onChange(_ handler: @escaping () -> Void) -> NSObjectProtocol {
-        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in handler() }
+    @discardableResult static func onChange(center: NotificationCenter = .default, _ handler: @escaping () -> Void) -> NSObjectProtocol {
+        center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in handler() }
     }
+}
+
+// MARK: - Files shared between pet processes
+
+/// Serialize writers on a separate inode. Readers see either complete version of the log.
+func petStoreMemoryLine(_ line: Data, in file: URL, keeping limit: Int) throws {
+    let dir = file.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let lock = open(file.path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
+    guard lock >= 0 else { throw POSIXError(.EACCES) }
+    defer { close(lock) }
+    guard flock(lock, LOCK_EX) == 0 else { throw POSIXError(.EIO) }
+    let prior: Data
+    do { prior = try Data(contentsOf: file) }
+    catch CocoaError.fileReadNoSuchFile { prior = Data() }
+    var data = Data()
+    for row in prior.split(separator: 10).suffix(max(0, limit - 1)) {
+        data.append(row)
+        data.append(10)
+    }
+    data.append(line)
+    data.append(10)
+    let temp = dir.appendingPathComponent(".memory-" + UUID().uuidString)
+    let fd = open(temp.path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o600)
+    guard fd >= 0 else { throw POSIXError(.EACCES) }
+    defer { unlink(temp.path) }
+    let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    try handle.write(contentsOf: data)
+    try handle.close()
+    guard rename(temp.path, file.path) == 0 else { throw POSIXError(.EIO) }
+}
+
+/// Claude runs the hook through a shell. Keep every character of the app path literal.
+func petGuardCommand(_ executable: String) -> String {
+    "'" + executable.replacingOccurrences(of: "'", with: "'\\''") + "' --guard"
 }
 
 // MARK: - Start at login (a per-user LaunchAgent)

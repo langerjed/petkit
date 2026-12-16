@@ -20,7 +20,7 @@ final class PetView: NSView {
     var trickStart: CGFloat?       // set while a frame-animated trick plays
     var frames: [String: [NSImage]] = [:]
     let species: Species? = { let a = (petConfig.animal ?? "fox").lowercased(); return a == "blob" ? nil : Species.named(a) }()
-    var fps: CGFloat { CGFloat(petConfig.frameRate ?? 10) }
+    var fps: CGFloat { CGFloat(max(1, min(60, petConfig.frameRate ?? 10))) }
     var trickPlaying: Bool { guard let s = trickStart, let n = frames["trick"]?.count else { return false }; return t >= s && (t - s) * fps < CGFloat(n) }
 
     var onClick: (() -> Void)?
@@ -176,15 +176,22 @@ final class BubbleWindow: NSWindow {
         let fit = label.sizeThatFits(NSSize(width: width - 24, height: 400))
         let size = NSSize(width: width, height: min(110, fit.height + 18))
         label.frame = NSRect(x: 12, y: 9, width: width - 24, height: size.height - 18)
-        let vf = PetScreens.visibleFrame(for: petFrame)
-        var x = petFrame.midX - size.width / 2
-        x = min(max(x, vf.minX + 6), vf.maxX - size.width - 6)
-        setFrame(NSRect(x: x, y: petFrame.maxY - 6, width: size.width, height: size.height), display: true)
+        setContentSize(size)
+        follow(petFrame)
         orderFrontRegardless()
         hideWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.orderOut(nil) }
         hideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    func follow(_ petFrame: NSRect) {
+        let size = frame.size
+        let vf = PetScreens.visibleFrame(for: petFrame)
+        let y = petFrame.maxY + size.height <= vf.maxY ? petFrame.maxY - 6 : petFrame.minY - size.height + 6
+        let preferred = NSPoint(x: petFrame.midX - size.width / 2, y: y)
+        let origin = PetScreens.clamp(preferred, size: size, in: vf, inset: 6)
+        if origin != frame.origin { setFrameOrigin(origin) }
     }
 }
 
@@ -224,7 +231,7 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         if let file = petConfig.sprite, !file.isEmpty {
             sprite = Bundle.main.url(forResource: file, withExtension: nil).flatMap { NSImage(contentsOf: $0) }
         }
-        x = screen.maxX - winSize.width - 40
+        x = clampX(screen.maxX - winSize.width - 40)
         window = NSWindow(contentRect: NSRect(origin: NSPoint(x: x, y: screen.minY), size: winSize), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isOpaque = false; window.backgroundColor = .clear; window.hasShadow = false
         window.level = .floating; window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -233,9 +240,13 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
         view.onClick = { [weak self] in self?.poke() }
         view.onDoubleClick = { [weak self] in self?.chat.toggle() }
         view.onMenu = { [weak self] e in self?.showMenu(e) }
-        view.onDrag = { [weak self] p in self?.walkTarget = nil; self?.window.setFrameOrigin(p) }
+        view.onDrag = { [weak self] p in
+            guard let self, !self.quitting else { return }
+            self.walkTarget = nil
+            self.moveWindow(to: p)
+        }
         view.onDragEnd = { [weak self] in   // drop back down onto whichever screen it was dragged to
-            guard let self else { return }
+            guard let self, !self.quitting else { return }
             self.screenID = PetScreens.screen(for: self.window.frame)?.petDisplayID
             self.x = self.clampX(self.window.frame.minX); self.hopPhase = 0.5
         }
@@ -254,7 +265,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             if !NSScreen.screens.contains(where: { $0.petDisplayID == self.screenID }) { self.screenID = nil }
             self.x = self.clampX(self.x); if let t = self.walkTarget { self.walkTarget = self.clampX(t) }
-            if !self.view.dragging { self.window.setFrameOrigin(NSPoint(x: self.x, y: self.screen.minY)) }
+            if !self.view.dragging { self.moveWindow(to: NSPoint(x: self.x, y: self.screen.minY)) }
+            if self.bubble.isVisible { self.bubble.follow(self.window.frame) }
         }
 
         setFrameRate(60)
@@ -294,14 +306,15 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
             if hopPhase >= 1 { hopPhase = -1; view.hop = 0; view.squash = 0.6 }
         }
 
-        let isWalking = walkTarget != nil && !view.dragging
+        let movingWindow = quitting || !view.dragging
+        let isWalking = walkTarget != nil && movingWindow
         view.walking = isWalking ? min(1, view.walking + dt * 6) : max(0, view.walking - dt * 6)
         view.walkPhase += dt * (quitting ? 16 : 9) * view.walking
-        if let target = walkTarget, !view.dragging {
+        if let target = walkTarget, movingWindow {
             let speed: CGFloat = quitting ? 320 : 70
             let step = min(abs(target - x), speed * dt)
-            x += target > x ? step : -step
             view.facing = target > x ? 1 : -1
+            x += view.facing * step
             // Pets with walk frames or drawn feet only bob a little; a single picture bounces along.
             let bounce: CGFloat = view.frames["walk"] != nil ? 0 : (view.sprite == nil && view.species != nil ? 0.07 : 0.25)
             view.hop = abs(sin(view.walkPhase)) * bounce
@@ -315,14 +328,22 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
             nextWander -= dt
             if nextWander <= 0 {
                 nextWander = CGFloat.random(in: 18...45)
-                if Bool.random() { walkTarget = CGFloat.random(in: screen.minX...(screen.maxX - winSize.width)) } else { hopPhase = 0 }
+                if Bool.random(), screen.width > winSize.width {
+                    walkTarget = CGFloat.random(in: screen.minX...(screen.maxX - winSize.width))
+                } else { hopPhase = 0 }
             }
         }
 
-        if !view.dragging { window.setFrameOrigin(NSPoint(x: x, y: screen.minY)) }
+        if movingWindow { moveWindow(to: NSPoint(x: x, y: screen.minY)) }
         view.needsDisplay = true
         let lively = walkTarget != nil || view.walking > 0 || hopPhase >= 0 || view.dragging || view.squash > 0.01 || view.blink > 0.01 || view.thinking || view.trickPlaying || quitting
         setFrameRate(lively ? 60 : 12)
+    }
+
+    func moveWindow(to origin: NSPoint) {
+        guard origin != window.frame.origin else { return }
+        window.setFrameOrigin(origin)
+        if bubble.isVisible { bubble.follow(window.frame) }
     }
 
     func clampX(_ value: CGFloat) -> CGFloat { quitting ? value : min(max(value, screen.minX), max(screen.minX, screen.maxX - winSize.width)) }
@@ -355,6 +376,8 @@ final class PetAppDelegate: NSObject, NSApplicationDelegate {
     /// Waves goodbye and runs off the nearest edge of the screen, then quits.
     @objc func quit() {
         chat.hide(); quitting = true
+        view.onDrag = nil
+        window.ignoresMouseEvents = true
         say("Bye for now!", seconds: 1.5)
         let goRight = window.frame.midX > screen.midX
         walkTarget = goRight ? screen.maxX + 20 : screen.minX - winSize.width - 20

@@ -11,7 +11,7 @@ command -v swiftc >/dev/null || { echo "swiftc not found. Install Apple's comman
 RESULT="$(mktemp)"
 DIR=""
 if [[ "$1" != "--quick" ]]; then
-  if PETKIT_RESULT="$RESULT" /usr/bin/python3 setup/interview.py; then
+  if PETKIT_RESULT="$RESULT" /usr/bin/python3 -B setup/interview.py; then
     DIR="$(cat "$RESULT")"
   elif [[ $? -ne 2 ]]; then
     rm -f "$RESULT"; exit 1
@@ -22,15 +22,22 @@ rm -f "$RESULT"
 if [[ -z "$DIR" ]]; then
   echo "Quick setup: a few questions, then your pet is built."
   read "NAME?Pet's name: "
-  NAME="${NAME//\"/}"
-  [[ -n "${NAME//[^A-Za-z0-9]/}" ]] || { echo "The name needs letters or numbers."; exit 1; }
+  /usr/bin/python3 -B - "$NAME" <<'PY'
+import sys
+sys.path.insert(0, "setup")
+from build import executable_name
+try:
+    executable_name(sys.argv[1])
+except ValueError as error:
+    sys.exit(str(error))
+PY
   [[ -e "pets/$NAME" ]] && { echo "pets/$NAME already exists."; exit 1; }
   read "OWNER?Your name (what $NAME calls you): "
   read "PERSON?Describe $NAME's personality in a sentence or two: "
   read "SKILLS?What's $NAME for? (e.g. explain my code, tech news; comma-separated, Return to skip): "
   read "FOLDER?A folder of your projects $NAME may read (e.g. ~/Code; Return to skip): "
   read "ANIMAL?Animal: fox, cat, bunny, bear, panda, penguin, frog, mouse or lion (Return for fox): "
-  mkdir -p "pets/$NAME"
+  mkdir "pets/$NAME"
   NAME="$NAME" OWNER="$OWNER" PERSON="$PERSON" SKILLS="$SKILLS" FOLDER="$FOLDER" ANIMAL="${ANIMAL:-fox}" /usr/bin/python3 - "pets/$NAME/pet.json" <<'PY'
 import json, os, sys
 cfg = {
@@ -53,5 +60,6 @@ fi
 NAME="$(plutil -extract name raw -o - "$DIR/pet.json")"
 echo "Building $NAME… (edit $DIR/pet.json any time, then run ./build-pet.command \"$DIR\")"
 ./build-pet.command "$DIR"
+[[ -n "$PETKIT_NO_INSTALL" ]] && exit 0
 open ~/Applications/"$NAME.app"
 echo "🎉 $NAME is on your desktop. Double-click it to chat."

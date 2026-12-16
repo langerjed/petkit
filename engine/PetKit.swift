@@ -117,16 +117,7 @@ func petRemember(pet: String, you: String, reply: String) {
     let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH:mm"
     let entry = PetMemoryEntry(time: f.string(from: Date()), pet: pet, you: petOneLine(you, 400), reply: petOneLine(reply, 700))
     guard let line = try? JSONEncoder().encode(entry) else { return }
-    try? FileManager.default.createDirectory(at: petKitDir, withIntermediateDirectories: true)
-    if !FileManager.default.fileExists(atPath: petMemoryFile.path) {
-        FileManager.default.createFile(atPath: petMemoryFile.path, contents: nil, attributes: [.posixPermissions: 0o600])
-    }
-    if let h = try? FileHandle(forWritingTo: petMemoryFile) { h.seekToEndOfFile(); h.write(line); h.write(Data("\n".utf8)); try? h.close() }
-    let all = petReadMemory()
-    if all.count > petMemoryKeep + 50 {
-        let kept = all.suffix(petMemoryKeep).compactMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) }
-        try? (kept.joined(separator: "\n") + "\n").write(to: petMemoryFile, atomically: true, encoding: .utf8)
-    }
+    try? petStoreMemoryLine(line, in: petMemoryFile, keeping: petMemoryKeep)
 }
 
 func petMemoryLine(_ e: PetMemoryEntry) -> String { "- \(e.time) · with \(e.pet) · \(petConfig.ownerName): \(e.you) → \(e.pet): \(e.reply)" }
@@ -147,14 +138,15 @@ func petRecentMemory() -> String {
 func petGuardVerdict(tool: String, input: [String: Any]) -> String? {
     func hit(_ s: String, _ pattern: String) -> Bool { s.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
     let secretPaths = [
-        #"(^|/)\.env($|\.(?!example$|sample$|template$)[^/]*$)"#, #"/\.ssh(/|$)"#, #"/\.aws(/|$)"#, #"/\.gnupg(/|$)"#, #"\.netrc$"#, #"\.npmrc$"#,
-        #"/Keychains(/|$)"#, #"credentials(\.json)?$"#, #"(^|/)id_(rsa|ed25519|ecdsa)"#, #"\.(pem|p12|pfx|key)$"#, #"api-?key"#,
+        #"(^|/)\.env($|\.(?!example$|sample$|template$)[^/]*$)"#, #"(^|/)\.(ssh|aws|gnupg)(/|$)"#, #"\.netrc$"#, #"\.npmrc$"#,
+        #"/Keychains(/|$)"#, #"credentials(\.json)?$"#, #"(^|/)id_(rsa|ed25519|ecdsa)"#, #"\.(pem|p12|pfx|key)$"#, #"api-?key"#, #"\.token$|openai-key$"#,
         #"/\.claude/\.credentials"#, #"/gh/hosts\.yml"#, #"(^|/)secrets?(/|\.|$)"#, #"(^|/)tokens?\.json$"#, #"/\.config/gcloud"#, #"/\.kube/config"#,
     ]
     switch tool {
     case "Read":
-        let path = input["file_path"] as? String ?? ""
-        for pattern in secretPaths where hit(path, pattern) { return "Blocked by the pet's safety guard: that file may hold secrets." }
+        guard let path = input["file_path"] as? String, !path.isEmpty else { return "Missing file path." }
+        let resolved = URL(fileURLWithPath: petExpand(path)).resolvingSymlinksInPath().path
+        for pattern in secretPaths where hit(path, pattern) || hit(resolved, pattern) { return "Blocked by the pet's safety guard: that file may hold secrets." }
     case "Grep", "Glob":
         for key in ["path", "pattern", "glob"] {
             let value = input[key] as? String ?? ""
@@ -163,7 +155,8 @@ func petGuardVerdict(tool: String, input: [String: Any]) -> String? {
                 for pattern in secretPaths where hit(value, pattern) { return "Blocked by the pet's safety guard: that search targets secrets." }
             }
         }
-    case "WebSearch", "WebFetch": break
+    case "WebSearch", "WebFetch":
+        if petConfig.webSearch == false { return "Web search is turned off for this pet." }
     default: return "Blocked by the pet's safety guard: pets can only read and search."
     }
     return nil
@@ -197,9 +190,10 @@ final class PetBrain {
     var lastAskFile: URL { petSupportDir.appendingPathComponent("last-ask.txt") }
     var settingsFile: URL { petSupportDir.appendingPathComponent("brain-settings.json") }
     var workDir: URL { petSupportDir.appendingPathComponent("brain") }
+    private var guardReady = false
     private var process: Process?
     private var timeout: DispatchWorkItem?
-    var busy: Bool { process?.isRunning ?? false }
+    var busy: Bool { process != nil }
     private(set) var projects: [PetProject]
 
     var tools: [String] { ["Read", "Grep", "Glob"] + ((config.webSearch ?? true) ? ["WebSearch", "WebFetch"] : []) }
@@ -212,8 +206,14 @@ final class PetBrain {
         if let saved, !saved.isEmpty { self.sessionId = saved }
         // Only these settings apply (your personal Claude Code settings are ignored), and the guard runs before every tool.
         let exe = Bundle.main.executablePath ?? CommandLine.arguments[0]
-        let settings: [String: Any] = ["hooks": ["PreToolUse": [["matcher": "*", "hooks": [["type": "command", "command": "\"\(exe)\" --guard"]]]]]]
-        if let data = try? JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .withoutEscapingSlashes]) { try? data.write(to: settingsFile) }
+        let settings: [String: Any] = ["hooks": ["PreToolUse": [["matcher": "*", "hooks": [["type": "command", "command": petGuardCommand(exe)]]]]]]
+        do {
+            let data = try JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .withoutEscapingSlashes])
+            try data.write(to: settingsFile, options: .atomic)
+            guardReady = true
+        } catch {
+            guardReady = false
+        }
     }
 
     func reloadProjects() { projects = petLoadProjects() }
@@ -260,8 +260,15 @@ final class PetBrain {
         """
     }
 
-    func stop() { process?.terminate() }
-    func reset() { sessionId = nil; try? FileManager.default.removeItem(at: lastAskFile) }
+    func stop() { if let process, process.isRunning { process.terminate() } }
+    func reset() {
+        timeout?.cancel()
+        timeout = nil
+        if let process, process.isRunning { process.terminate() }
+        process = nil
+        sessionId = nil
+        try? FileManager.default.removeItem(at: lastAskFile)
+    }
 
     /// A continued conversation keeps the instructions it started with, so pass along what the other pets heard since.
     func memoryNews() -> String? {
@@ -273,6 +280,10 @@ final class PetBrain {
     }
 
     func ask(_ prompt: String, progress: @escaping (String) -> Void, done: @escaping (PetBrainResult) -> Void) {
+        guard guardReady else {
+            done(PetBrainResult(text: "I couldn't set up my read-only tools. Check the app's support folder and reopen me.", failed: true))
+            return
+        }
         guard let claude = PetBrain.claudePath() else {
             done(PetBrainResult(text: "I can't find Claude Code on this Mac. Install it (claude.com/claude-code) or open the Claude desktop app once, then ask again.", failed: true)); return
         }
@@ -285,8 +296,9 @@ final class PetBrain {
                     "--model", config.model ?? "claude-opus-5-5", "--fallback-model", "sonnet",
                     "--permission-mode", "default", "--setting-sources", "local", "--settings", settingsFile.path, "--strict-mcp-config",
                     "--tools"] + tools + ["--allowedTools"] + tools
-        let dirs = Array(Set((config.projectsFolders ?? []).map(petExpand) + projects.map(\.path) + [petKitDir.path]))
-        args += ["--add-dir"] + dirs
+        var dirs = Set((config.projectsFolders ?? []).map(petExpand) + projects.map(\.path))
+        if config.shareMemory ?? true { dirs.insert(petKitDir.path) }
+        if !dirs.isEmpty { args += ["--add-dir"] + dirs.sorted() }
         if let sessionId { args += ["--resume", sessionId] }
 
         let proc = Process()
@@ -307,6 +319,12 @@ final class PetBrain {
         var buffer = Data(), errData = Data(), lastText = ""
         var finalText: String?, failed = false, newSession: String?
 
+        let reportProgress: (String) -> Void = { [weak self, weak proc] message in
+            DispatchQueue.main.async { [weak self, weak proc] in
+                guard let proc, self?.process === proc else { return }
+                progress(message)
+            }
+        }
         func handle(_ line: Data) {
             guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let type = obj["type"] as? String else { return }
             if let sid = obj["session_id"] as? String { newSession = sid }
@@ -317,7 +335,7 @@ final class PetBrain {
                         let tool = part["name"] as? String ?? "tool", input = part["input"] as? [String: Any] ?? [:]
                         let detail = (input["file_path"] ?? input["pattern"] ?? input["path"] ?? input["query"] ?? input["url"]) as? String ?? ""
                         let short = String(detail.replacingOccurrences(of: petHome.path, with: "~").prefix(80))
-                        DispatchQueue.main.async { progress("\(tool) \(short)".trimmingCharacters(in: .whitespaces)) }
+                        reportProgress("\(tool) \(short)".trimmingCharacters(in: .whitespaces))
                     }
                 }
             }
@@ -338,7 +356,9 @@ final class PetBrain {
             out.fileHandleForReading.readabilityHandler = nil
             err.fileHandleForReading.readabilityHandler = nil
             let rest = out.fileHandleForReading.readDataToEndOfFile()
+            let errors = err.fileHandleForReading.readDataToEndOfFile()
             queue.async {
+                errData.append(errors)
                 consume(rest)
                 if !buffer.isEmpty { handle(buffer) }
                 let stopped = p.terminationReason == .uncaughtSignal
@@ -352,8 +372,10 @@ final class PetBrain {
                 }
                 let result = PetBrainResult(text: text, failed: failed || (finalText == nil && !stopped))
                 DispatchQueue.main.async {
-                    self?.timeout?.cancel(); self?.process = nil
-                    if let newSession { self?.sessionId = newSession }
+                    // New Conversation may already have replaced this request.
+                    guard let self, self.process === p else { return }
+                    self.timeout?.cancel(); self.process = nil
+                    if let newSession, !stopped { self.sessionId = newSession }
                     done(result)
                 }
             }
@@ -473,7 +495,6 @@ final class PetChat: NSObject {
     }
 
     @objc func newConversation() {
-        if brain.busy { brain.stop() }
         brain.reset(); transcript.string = ""; setBusy(false, "New conversation")
     }
 

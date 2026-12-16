@@ -152,7 +152,7 @@ Everything about a pet lives in `pets/<Name>/pet.json`:
 | `skills` | none | What the pet is mainly for, e.g. `["explain my code", "space news"]`. It leans into these |
 | `idleLines` | a few defaults | What it says when you click it |
 | `webSearch` | `true` | Lets it search the web and open pages |
-| `shareMemory` | `true` | Remembers chats, shared with your other pets. `false` = every chat stands alone |
+| `shareMemory` | `true` | Set to `false` to skip the shared log. Use New Conversation to clear this pet’s own session. |
 | `wander` | `true` | Walks around on its own now and then |
 | `model` | `claude-opus-5-5` | Any Claude Code model name, e.g. `sonnet` or `haiku` |
 | `keychainService` | `PetKit - Claude token` | Which Keychain item holds the pet's Claude token |
@@ -165,7 +165,11 @@ After editing, rebuild and restart:
 ```bash
 ./build-pet.command pets/Mochi
 ```
-Running `./build-pet.command` with no arguments rebuilds every pet in `pets/`.
+Running `./build-pet.command` with no arguments rebuilds every pet in `pets/`. The engine compiles once per run. PetKit validates the configuration and referenced pictures before replacing an app. If a different app already uses the name, choose a new name in `pet.json`.
+
+To try a build without installing or launching anything, run `PETKIT_NO_INSTALL=1 ./build-pet.command`. Each app appears in its pet’s `build/` folder. The same option works with `./new-pet.command --quick`.
+
+Git ignores new pet folders by default because they can contain personal details. The five example folders are tracked, so copy an example to a new folder before adding personal details.
 
 **Your own art:** put PNGs (transparent background) next to `pet.json` and list them under `frames`. This is how Sol works:
 ```json
@@ -228,7 +232,7 @@ The token is stored only in your macOS Keychain, as "PetKit - Claude token", and
   ~/Applications/Ember.app/Contents/MacOS/Ember --ask "What's new in tech today?"
   ```
 
-Privacy and the safety guard are described in [SECURITY.md](SECURITY.md). Short version: pets only read, your personal Claude Code settings and plugins aren't loaded, secret files are blocked, and memory stays on your Mac (`~/Library/Application Support/PetKit/memory.jsonl`).
+Privacy and the safety guard are described in [SECURITY.md](SECURITY.md). The shared log lives in `~/Library/Application Support/PetKit/memory.jsonl`. When sharing is on, recent exchanges go to Claude with your question. The read-only guard blocks common credential paths on a best-effort basis.
 
 ---
 
